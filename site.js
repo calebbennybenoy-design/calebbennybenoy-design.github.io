@@ -128,6 +128,123 @@
     document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
   });
 
+  /* ---------- home cards: play the reel on hover (or when scrolled into view on touch screens) ---------- */
+  var mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
+  [].forEach.call(document.querySelectorAll('video[data-reel]'), function (v) {
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.loop = true;
+    var card = v.closest('.cs');
+    if (!card || mq('(prefers-reduced-motion: reduce)')) return;
+    var t = null;
+    function on() {
+      clearTimeout(t);
+      v.classList.add('is-on');
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    }
+    function off() {
+      v.classList.remove('is-on');
+      clearTimeout(t);
+      t = setTimeout(function () { v.pause(); try { v.currentTime = 0; } catch (e) {} }, 380);
+    }
+    card.addEventListener('mouseenter', on); card.addEventListener('mouseleave', off);
+    card.addEventListener('focus', on); card.addEventListener('blur', off);
+    if (!mq('(hover: hover)') && typeof IntersectionObserver !== 'undefined') {
+      new IntersectionObserver(function (es) { es.forEach(function (e) { e.intersectionRatio >= 0.6 ? on() : off(); }); }, { threshold: [0, 0.6] }).observe(card);
+    }
+  });
+
+  /* ---------- Arkhê panic alarm walkthrough (same timeline as the canvas component) ---------- */
+  var pfStage = document.querySelector('[data-pf-stage]');
+  if (pfStage && D.pf) (function () {
+    var PF = D.pf, st = {}, timer = null, at = 0, tok = 0, userPaused = false;
+    var reduce = mq('(prefers-reduced-motion: reduce)');
+    var bound = [].slice.call(document.querySelectorAll('[data-pfb]')).map(function (el) {
+      return { el: el, binds: JSON.parse(el.getAttribute('data-pfb')) };
+    });
+    var goBtns = [].slice.call(document.querySelectorAll('[data-pf-go]'));
+    var toggle = document.querySelector('[data-pf-toggle]');
+    function vals() {
+      var ph = PF.ph[st.pfPh || 0], stage = ph.s, playing = !!st.pfPlaying, reset = !!st.pfReset;
+      var manual = !!st.pfManual || !st.pfStarted, frozen = st.pfFrozen != null ? st.pfFrozen : 0, o = { playing: playing };
+      for (var i = 0; i < 3; i++) {
+        var w = '0%', tr = 'none';
+        if (reset) w = '0%';
+        else if (playing && !manual) {
+          if (ph.reset) { w = '0%'; tr = 'width .3s ease'; }
+          else if (i < stage) w = '100%';
+          else if (i === stage) { w = '100%'; tr = 'width ' + PF.dur[stage] + 'ms linear'; }
+        } else {
+          if (i < stage) w = '100%';
+          else if (i === stage) w = (manual ? (st.pfStarted || st.pfManual ? 100 : 0) : Math.round(frozen * 1000) / 10) + '%';
+        }
+        o['w' + i] = w; o['t' + i] = tr;
+        o['o' + i] = i === stage ? '1' : '0';
+        o['s' + i] = i === stage ? 'scale(1)' : 'scale(1.015)';
+        o['p' + i] = i === stage ? 'true' : 'false';
+        o['fg' + i] = i === stage ? '#0A0A0A' : '#646D82';
+        o['r' + i] = playing && !manual && !reset && ph.rip === i;
+      }
+      var pos = PF.pos[ph.c] || PF.pos.start;
+      o.cx = pos[0]; o.cy = pos[1];
+      o.co = (manual || !ph.cur || reset) ? '0' : '1';
+      o.cs = ph.press ? 'scale(0.84)' : 'scale(1)';
+      o.ct = ph.snap ? 'opacity .35s ease' : 'left 1s cubic-bezier(.65,0,.35,1), top 1s cubic-bezier(.65,0,.35,1), opacity .35s ease, transform .16s ease';
+      return o;
+    }
+    function render() {
+      var o = vals();
+      bound.forEach(function (b) {
+        b.binds.forEach(function (pr) { if (pr[0].indexOf('transition') === 0) b.el.style.setProperty(pr[0], o[pr[1]]); });
+        b.binds.forEach(function (pr) { if (pr[0].indexOf('transition') !== 0) b.el.style.setProperty(pr[0], o[pr[1]]); });
+      });
+      goBtns.forEach(function (b) { b.setAttribute('aria-pressed', o['p' + b.getAttribute('data-pf-go')]); });
+      [].forEach.call(document.querySelectorAll('[data-pf-rip]'), function (x) { x.hidden = !o['r' + x.getAttribute('data-pf-rip')]; });
+      [].forEach.call(document.querySelectorAll('[data-pf-if]'), function (x) { x.hidden = (x.getAttribute('data-pf-if') === 'playing') !== o.playing; });
+      if (toggle) toggle.setAttribute('aria-label', o.playing ? 'Pause the panic alarm walkthrough' : 'Play the panic alarm walkthrough');
+    }
+    function set(p) { for (var k in p) st[k] = p[k]; render(); }
+    function run(i) {
+      clearTimeout(timer);
+      at = Date.now();
+      set({ pfPh: i, pfPlaying: true, pfStarted: true, pfManual: false, pfReset: false });
+      var nx = (i + 1) % PF.ph.length;
+      timer = setTimeout(function () { run(nx); }, (nx === 0 ? PF.loop : PF.ph[nx].t) - PF.ph[i].t);
+    }
+    function start(i) {
+      clearTimeout(timer); timer = null;
+      var my = ++tok;
+      set({ pfReset: true, pfPlaying: true });
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        if (my !== tok || !st.pfPlaying) return;
+        run(i);
+      }); });
+    }
+    function stop() {
+      if (!st.pfPlaying) return;
+      var ph = PF.ph[st.pfPh || 0], s = ph.s;
+      var f = Math.min(1, Math.max(0, (ph.t + (Date.now() - (at || Date.now())) - PF.start[s]) / PF.dur[s]));
+      tok++; clearTimeout(timer); timer = null;
+      set({ pfPlaying: false, pfFrozen: ph.reset ? 0 : f });
+    }
+    function resumeAt() { return PF.first[PF.ph[st.pfPh || 0].s]; }
+    if (toggle) toggle.addEventListener('click', function () {
+      if (st.pfPlaying) { userPaused = true; stop(); } else { userPaused = false; start(resumeAt()); }
+    });
+    goBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var i = +b.getAttribute('data-pf-go');
+        if (st.pfPlaying) start(PF.first[i]); else set({ pfPh: PF.first[i] + 1, pfManual: true, pfFrozen: 1 });
+      });
+    });
+    function onVis(v) {
+      if (v && !userPaused && !reduce) { if (!st.pfPlaying) start(resumeAt()); }
+      else if (!v) stop();
+    }
+    if (typeof IntersectionObserver !== 'undefined') {
+      new IntersectionObserver(function (es) { es.forEach(function (e) { onVis(e.isIntersecting); }); }, { threshold: 0.35 }).observe(pfStage);
+    } else setTimeout(function () { onVis(true); }, 300);
+    render();
+  })();
+
   /* ---------- copy email ---------- */
   [].forEach.call(document.querySelectorAll('[data-copy-email]'), function (b) {
     var email = b.getAttribute('data-copy-email');
