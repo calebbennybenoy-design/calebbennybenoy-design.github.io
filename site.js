@@ -3,6 +3,36 @@
   'use strict';
   var dataEl = document.getElementById('page-data');
   var D = dataEl ? JSON.parse(dataEl.textContent) : {};
+  var mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
+  var PHONE = '(max-width: 640px)';
+  var REDUCE = '(prefers-reduced-motion: reduce)';
+
+  /* ---------- phones: lay fixed-width visuals out at desktop width and zoom them to fit ---------- */
+  // Live UI mocks (.mk) reflow badly when squeezed, so they keep desktop proportions instead.
+  var fits = [].map.call(document.querySelectorAll('.mk'), function (el) { return { el: el, w: 600 }; })
+    .concat([].map.call(document.querySelectorAll('.fit[data-fit-w]'), function (el) { return { el: el, w: +el.getAttribute('data-fit-w') }; }));
+  function fitAll() {
+    var on = mq(PHONE);
+    fits.forEach(function (f) {
+      var el = f.el;
+      el.style.zoom = ''; el.style.width = '';
+      el.classList.toggle('is-fit', on);
+      if (!on) return;
+      var p = el.parentElement, cs = getComputedStyle(p);
+      var avail = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      el.style.width = f.w + 'px';
+      el.style.zoom = Math.min(1, avail / f.w).toFixed(4);
+    });
+  }
+  if (fits.length) {
+    var fitRaf = null, lastW = window.innerWidth;
+    fitAll();
+    window.addEventListener('resize', function () {
+      if (window.innerWidth === lastW) return; // ignore mobile toolbar show/hide
+      lastW = window.innerWidth;
+      if (!fitRaf) fitRaf = requestAnimationFrame(function () { fitRaf = null; fitAll(); });
+    });
+  }
 
   /* ---------- section menu + reading progress ---------- */
   var ids = D.ids || [];
@@ -84,6 +114,47 @@
       if (pos) pos.style.left = v + '%';
     }
     inp.addEventListener('input', upd); upd();
+
+    // Touch: the range input is invisible, so drag anywhere on the image (horizontal drags only,
+    // vertical swipes still scroll the page) or tap to jump. mobile.css sets touch-action: pan-y.
+    var box = inp.parentElement, sx = 0, sy = 0, drag = false, down = false, hinted = false, anim = null;
+    box.classList.add('cmp');
+    function setAt(x) {
+      var r = box.getBoundingClientRect();
+      inp.value = Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * 100); upd();
+    }
+    box.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      down = true; drag = false; sx = e.clientX; sy = e.clientY; hinted = true;
+      if (anim) { cancelAnimationFrame(anim); anim = null; }
+    });
+    box.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      if (!drag && Math.abs(e.clientX - sx) > 6 && Math.abs(e.clientX - sx) > Math.abs(e.clientY - sy)) {
+        drag = true; try { box.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (drag) { setAt(e.clientX); e.preventDefault(); }
+    });
+    box.addEventListener('pointerup', function (e) { if (down && !drag) setAt(e.clientX); down = drag = false; });
+    box.addEventListener('pointercancel', function () { down = drag = false; });
+
+    // On touch screens, nudge the handle once when the slider comes into view so it reads as draggable.
+    if (!mq('(hover: hover)') && !mq(REDUCE) && typeof IntersectionObserver !== 'undefined') {
+      var io = new IntersectionObserver(function (es) {
+        if (hinted || !es[0].isIntersecting) return;
+        hinted = true; io.disconnect();
+        var t0 = null, keys = [50, 28, 72, 50], seg = 520;
+        (function step(t) {
+          if (t0 === null) t0 = t;
+          var k = (t - t0) / seg, i = Math.floor(k);
+          if (i >= keys.length - 1) { inp.value = 50; upd(); anim = null; return; }
+          var f = k - i, e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+          inp.value = keys[i] + (keys[i + 1] - keys[i]) * e; upd();
+          anim = requestAnimationFrame(step);
+        })(performance.now());
+      }, { threshold: 0.6 });
+      io.observe(box);
+    }
   });
 
   /* ---------- audio summary ---------- */
@@ -128,12 +199,22 @@
     document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
   });
 
-  /* ---------- home cards: play the reel on hover (or when scrolled into view on touch screens) ---------- */
-  var mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
+  /* ---------- home cards: play the reel on hover; on phones and touch screens it loops on its own ---------- */
   [].forEach.call(document.querySelectorAll('video[data-reel]'), function (v) {
     v.muted = true; v.defaultMuted = true; v.playsInline = true; v.loop = true;
     var card = v.closest('.cs');
-    if (!card || mq('(prefers-reduced-motion: reduce)')) return;
+    if (!card || mq(REDUCE)) return;
+    if ((mq(PHONE) || !mq('(hover: hover)')) && typeof IntersectionObserver !== 'undefined') {
+      // Autoplay on loop while on screen; pause off screen but keep the frame (no fade back to the poster).
+      v.setAttribute('autoplay', '');
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          if (e.isIntersecting) { v.classList.add('is-on'); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+          else v.pause();
+        });
+      }, { threshold: 0.2 }).observe(v);
+      return;
+    }
     var t = null;
     function on() {
       clearTimeout(t);
@@ -147,9 +228,6 @@
     }
     card.addEventListener('mouseenter', on); card.addEventListener('mouseleave', off);
     card.addEventListener('focus', on); card.addEventListener('blur', off);
-    if (!mq('(hover: hover)') && typeof IntersectionObserver !== 'undefined') {
-      new IntersectionObserver(function (es) { es.forEach(function (e) { e.intersectionRatio >= 0.6 ? on() : off(); }); }, { threshold: [0, 0.6] }).observe(card);
-    }
   });
 
   /* ---------- Arkhê panic alarm walkthrough (same timeline as the canvas component) ---------- */

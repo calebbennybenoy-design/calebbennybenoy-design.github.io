@@ -1,0 +1,59 @@
+/* Phone layout for the static site. The canvas pages are styled inline for desktop; these rules
+   (hooks added by mobile_hooks.py) only apply at phone widths, so the desktop site is unchanged. */
+
+/* before/after slider: let the page scroll vertically, the slider takes horizontal drags (site.js) */
+.cmp, .cmp input { touch-action: pan-y; }
+@media (pointer: coarse) { .cmp input { pointer-events: none; } }
+
+@media (max-width: 640px) {
+  /* Tabs: a full-width segmented control instead of a pill that wraps into rows */
+  .tabbar {
+    display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    align-self: stretch !important; width: 100%; box-sizing: border-box;
+    gap: 4px !important; padding: 4px !important; border-radius: 16px !important;
+  }
+  .tabbar[data-n="4"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabbar > button {
+    display: flex !important; flex-direction: column; align-items: center !important; justify-content: center;
+    gap: 1px !important; min-height: 48px !important; padding: 7px 6px !important; border-radius: 12px !important;
+    font-size: 13px !important; line-height: 1.25 !important; text-align: center; text-wrap: balance;
+  }
+  .tabbar > button > span { font-size: 11px; }
+
+  /* Live UI mocks: laid out at a fixed desktop width and zoomed to fit by site.js */
+  .mk.is-fit { padding: 28px !important; max-width: none !important; align-items: center !important; }
+
+  /* Fixed-width diagrams (NA Church hierarchy): no sideways scroll, zoomed to fit by site.js */
+  .fitwrap { overflow: visible !important; margin: -12px 0 0 !important; padding: 0 !important; }
+  .fit { min-width: 0 !important; box-sizing: border-box; }
+
+  /* Two-column tables become a stack of cards */
+  .stk-wrap { overflow: visible !important; padding: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; }
+  table.stk { min-width: 0 !important; display: block; }
+  table.stk thead { display: none; }
+  table.stk tbody { display: flex; flex-direction: column; gap: 10px; }
+  table.stk tr {
+    display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 20px;
+    border-radius: 16px; background: #FFFFFF; border: 1px solid rgba(10,30,80,0.08);
+  }
+  table.stk td { display: block; padding: 0 !important; border: 0 !important; font-size: 15px !important; }
+  table.stk td::before {
+    content: attr(data-label); display: block; margin-bottom: 4px;
+    font-size: 12px; font-weight: 500; line-height: 1.4; color: #8B94A8;
+  }
+
+  /* Competitor matrix: fits the screen, no sideways scroll */
+  .mtx-wrap { overflow: visible !important; padding: 4px 10px 8px !important; }
+  table.mtx thead th { min-width: 0 !important; width: 50px; padding: 12px 2px !important; font-size: 10.5px !important; letter-spacing: -0.01em; }
+  table.mtx thead th:first-child { width: auto; padding-right: 8px !important; font-size: 12px !important; }
+  table.mtx th[scope="row"] { min-width: 0 !important; padding: 11px 8px 11px 0 !important; font-size: 13px !important; }
+  table.mtx td { padding: 11px 1px !important; }
+
+  /* Launch posters side by side */
+  .pair { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .pair > img { border-radius: 10px !important; box-shadow: 0 10px 26px rgba(10,30,80,0.14) !important; }
+
+  /* Arkhê panic walkthrough: step labels fit on one line */
+  [aria-label="Panic alarm steps"] { gap: 10px !important; }
+  [aria-label="Panic alarm steps"] > button > span:first-child { font-size: 13px !important; gap: 5px !important; white-space: nowrap; }
+}
