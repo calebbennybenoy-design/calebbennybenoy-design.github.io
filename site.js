@@ -199,35 +199,17 @@
     document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
   });
 
-  /* ---------- home cards: play the reel on hover; on phones and touch screens it loops on its own ---------- */
+  /* ---------- home cards: the reel loops on its own on every screen size while the card is on screen ---------- */
   [].forEach.call(document.querySelectorAll('video[data-reel]'), function (v) {
     v.muted = true; v.defaultMuted = true; v.playsInline = true; v.loop = true;
-    var card = v.closest('.cs');
-    if (!card || mq(REDUCE)) return;
-    if ((mq(PHONE) || !mq('(hover: hover)')) && typeof IntersectionObserver !== 'undefined') {
-      // Autoplay on loop while on screen; pause off screen but keep the frame (no fade back to the poster).
-      v.setAttribute('autoplay', '');
-      new IntersectionObserver(function (es) {
-        es.forEach(function (e) {
-          if (e.isIntersecting) { v.classList.add('is-on'); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
-          else v.pause();
-        });
-      }, { threshold: 0.2 }).observe(v);
-      return;
-    }
-    var t = null;
-    function on() {
-      clearTimeout(t);
-      v.classList.add('is-on');
-      var p = v.play(); if (p && p.catch) p.catch(function () {});
-    }
-    function off() {
-      v.classList.remove('is-on');
-      clearTimeout(t);
-      t = setTimeout(function () { v.pause(); try { v.currentTime = 0; } catch (e) {} }, 380);
-    }
-    card.addEventListener('mouseenter', on); card.addEventListener('mouseleave', off);
-    card.addEventListener('focus', on); card.addEventListener('blur', off);
+    if (!v.closest('.cs') || mq(REDUCE)) return;
+    function play() { v.classList.add('is-on'); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    v.setAttribute('autoplay', '');
+    if (typeof IntersectionObserver === 'undefined') { play(); return; }
+    // Pause off screen but keep the frame (no fade back to the poster).
+    new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) play(); else v.pause(); });
+    }, { threshold: 0.2 }).observe(v);
   });
 
   /* ---------- Arkhê panic alarm walkthrough (same timeline as the canvas component) ---------- */
